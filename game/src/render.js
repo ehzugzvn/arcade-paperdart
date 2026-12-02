@@ -1,6 +1,6 @@
 // render.js — canvas drawing: dusk sky, lanterns, kites, the paper dart,
 // HUD and screens. Bold flat vector shapes, high contrast, the dart big
-// (~70px) and always readable. No neon, no purple-pink gradients.
+// (~98px) and always readable. No neon, no purple-pink gradients.
 import { W, H, PALETTE, TUNE } from './config.js';
 
 function sky(ctx) {
@@ -164,6 +164,9 @@ function drawDart(ctx, d, slow, invuln) {
   ctx.save();
   ctx.translate(d.x, d.y);
   ctx.rotate(d.tilt);
+  // Sprite drawn 1.4x so the dart reads at a glance; hitbox in world.js
+  // (dartRadius) is untouched — this is visual only.
+  ctx.scale(1.4, 1.4);
   // Flicker while the post-hit mercy window is running.
   if (invuln > 0 && Math.floor(invuln * 12) % 2 === 0) {
     ctx.globalAlpha = 0.45;
@@ -174,7 +177,7 @@ function drawDart(ctx, d, slow, invuln) {
     ctx.arc(0, 0, 52, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Cream paper dart, ~70px long, folded wings visible.
+  // Cream paper dart, ~98px long (drawn 1.4x), folded wings visible.
   ctx.fillStyle = PALETTE.dart;
   ctx.beginPath();
   ctx.moveTo(38, 0);
@@ -250,16 +253,33 @@ function drawHud(ctx, world) {
   ctx.fillStyle = PALETTE.hud;
   ctx.font = '900 34px system-ui, sans-serif';
   ctx.fillText(`WAVE ${world.wave}`, 24, 16);
-  // Lives as dart icons, top right.
+  // Lives as big dart icons on a dark pill, top right — a countable
+  // LIVES counter that stays legible at contact-sheet scale.
+  const iconScale = 2.9;                        // ~2.5x the old 1.15 icons
+  const iconW = 28 * iconScale, iconGap = 12;   // icon cell width + gap
+  ctx.font = '900 24px system-ui, sans-serif';
+  const labelW = ctx.measureText('LIVES').width;
+  const pillPad = 16;
+  const pillW = pillPad + labelW + 20 + TUNE.lives * iconW
+    + (TUNE.lives - 1) * iconGap + pillPad;
+  const pillH = 80, pillX = W - 24 - pillW, pillY = 12;
+  ctx.fillStyle = 'rgba(20, 10, 30, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 18);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.hud;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LIVES', pillX + pillPad, pillY + pillH / 2 + 1);
+  const iconsX0 = pillX + pillPad + labelW + 20;
   for (let i = 0; i < TUNE.lives; i++) {
-    const x = W - 36 - i * 40;
-    if (i < world.lives) drawDartIcon(ctx, x, 36, 1.15);
-    else {
-      ctx.globalAlpha = 0.3;
-      drawDartIcon(ctx, x, 36, 1.15);
-      ctx.globalAlpha = 1;
-    }
+    const x = iconsX0 + iconW / 2 + i * (iconW + iconGap);
+    if (i >= world.lives) ctx.globalAlpha = 0.3;  // lost life stays dim
+    drawDartIcon(ctx, x, pillY + pillH / 2, iconScale);
+    ctx.globalAlpha = 1;
   }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
   // Still-air meter bar under the score.
   const bw = 260, bh = 14, bx = W / 2 - bw / 2, by = 104;
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -321,15 +341,21 @@ function drawTitle(ctx, world, best) {
 function drawGameOver(ctx, world, best) {
   dim(ctx, 0.55);
   ctx.textAlign = 'center';
+  // Pin the baseline: drawHud leaves it 'top' during play, but this screen
+  // is laid out for the default alphabetic baseline (as the shots stage it).
+  ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = PALETTE.danger;
   ctx.font = '900 84px system-ui, sans-serif';
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 10;
   ctx.fillText('GAME OVER', W / 2, 120);
   ctx.shadowBlur = 0;
+  ctx.fillStyle = PALETTE.hudDim;
+  ctx.font = '900 28px system-ui, sans-serif';
+  ctx.fillText('FINAL SCORE', W / 2, 175);
   ctx.fillStyle = PALETTE.hud;
   ctx.font = '900 110px system-ui, sans-serif';
-  ctx.fillText(String(world.score), W / 2, 230);
+  ctx.fillText(String(world.score), W / 2, 270);
   ctx.fillStyle = PALETTE.hudDim;
   ctx.font = '700 30px system-ui, sans-serif';
   ctx.fillText(world.deathReason || 'The sky got you', W / 2, 360);
